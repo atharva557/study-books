@@ -31,7 +31,9 @@
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html{-webkit-text-size-adjust:100%;scroll-padding-top:72px}
-body{margin:0;background:var(--bg);color:var(--ink);font:var(--fs)/1.62 system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans",sans-serif;overflow-x:hidden}
+body{margin:0;background:var(--bg);color:var(--ink);font:var(--fs)/var(--lh,1.62) var(--font,system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans",sans-serif);overflow-x:hidden}
+:root.spaced{--lh:1.9}:root.spaced body{letter-spacing:.04em;word-spacing:.16em}:root.spaced p,:root.spaced li{margin-bottom:.9em}
+.seg.wrap{flex-wrap:wrap}
 h1,h2,h3,h4{line-height:1.2;margin:0 0 .5em}
 h1{font-size:clamp(1.6rem,4vw,2.2rem)}h2{font-size:1.35rem;margin-top:1.6em}h3{font-size:1.1rem;margin-top:1.2em}
 p{margin:.6em 0}a{color:var(--accent)}
@@ -374,11 +376,25 @@ const store = {
 const S = {
   level: LEVELS.includes(store.get('level')) ? store.get('level') : LEVELS[0],
   theme: store.get('theme', 'auto'), words: store.get('words', false), fs: store.get('fs', 16),
+  font: store.get('font', 'system'), spaced: store.get('spaced', false),
   done: new Set(store.get('done', [])), qstats: store.get('qstats', {}), cards: store.get('cards', {}), last: store.get('last', null)
 };
 const saveDone = () => store.set('done', [...S.done]);
-function applyTheme() { const r = document.documentElement; if (S.theme === 'auto') r.removeAttribute('data-theme'); else r.setAttribute('data-theme', S.theme); r.style.setProperty('--fs', S.fs + 'px'); themeCbs.forEach(cb => { try { cb(); } catch (e) {} }); }
+function applyTheme() { const r = document.documentElement; if (S.theme === 'auto') r.removeAttribute('data-theme'); else r.setAttribute('data-theme', S.theme); r.style.setProperty('--fs', S.fs + 'px'); applyFont(); themeCbs.forEach(cb => { try { cb(); } catch (e) {} }); }
 let themeCbs = new Set();
+/* Reading fonts: web fonts load only when chosen, and fall back to the system font offline */
+const FONTS = {
+  system: {label: 'System', fam: null},
+  atkinson: {label: 'Atkinson', fam: '"Atkinson Hyperlegible"', url: 'https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400;1,700&display=swap'},
+  lexend: {label: 'Lexend', fam: 'Lexend', url: 'https://fonts.googleapis.com/css2?family=Lexend:wght@400;600;700&display=swap'},
+  verdana: {label: 'Verdana', fam: 'Verdana,"DejaVu Sans"'}
+};
+function applyFont() {
+  const r = document.documentElement, f = FONTS[S.font] || FONTS.system;
+  if (f.url && !document.getElementById('font-' + S.font)) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = f.url; l.id = 'font-' + S.font; document.head.append(l); }
+  if (f.fam) r.style.setProperty('--font', f.fam + ',system-ui,-apple-system,"Segoe UI",Roboto,sans-serif'); else r.style.removeProperty('--font');
+  r.classList.toggle('spaced', !!S.spaced);
+}
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
 
 /* ================= math: KaTeX + words ================= */
@@ -855,6 +871,9 @@ function openSettings() {
     h('div', {class: 'lab'}, 'Theme'), seg([['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']], S.theme, v => { S.theme = v; store.set('theme', v); applyTheme(); }),
     F.wordsToggle ? h('div', {class: 'lab'}, 'Show formulas in words') : null, F.wordsToggle ? seg([[false, 'Off'], [true, 'On']], S.words, v => { S.words = v; store.set('words', v); rerender(); }) : null,
     h('div', {class: 'lab'}, 'Text size'), seg([[14, 'A−'], [16, 'A'], [18, 'A+'], [20, 'A++']], S.fs, v => { S.fs = v; store.set('fs', v); applyTheme(); }),
+    h('div', {class: 'lab'}, 'Font'), (x => (x.classList.add('wrap'), x))(seg(Object.entries(FONTS).map(([k, f]) => [k, f.label]), S.font, v => { S.font = v; store.set('font', v); applyTheme(); })),
+    h('p', {class: 'small muted', style: 'margin:4px 0 0'}, 'Atkinson Hyperlegible is designed for low vision, Lexend to make reading easier, Verdana has wide, clear letters. Atkinson and Lexend need internet the first time.'),
+    h('div', {class: 'lab'}, 'Letter and line spacing'), seg([[false, 'Normal'], [true, 'Wider']], S.spaced, v => { S.spaced = v; store.set('spaced', v); applyTheme(); }),
     h('div', {class: 'lab'}, 'Your progress'), h('button', {class: 'btn sm', type: 'button', onclick: async () => { root.innerHTML = ''; const ok = await modal('Reset progress?', '<p>This clears finished topics, quiz results, flashcard schedules and test history for this book on this device.</p>', [{label: 'Cancel', value: false}, {label: 'Reset', value: true, pri: true}]); if (ok) { ['done', 'qstats', 'cards', 'tests', 'testRun', 'last'].forEach(k => store.del(k)); S.done = new Set(); S.qstats = {}; S.cards = {}; S.last = null; rerender(); } }}, 'Reset progress'),
     h('p', {class: 'small muted', style: 'margin:12px 0 0'}, 'Tip: tap any formula to hear it in words. Progress is saved in this browser.'));
   root.replaceChildren(pop); $('#setBtn').setAttribute('aria-expanded', 'true');
